@@ -269,7 +269,8 @@ abstract final class FlutterDeviceAppsLinux {
   /// Finds supported technologies linked directly to an app's ELF executable.
   ///
   /// Returns null for an unavailable desktop entry. Empty categories indicate
-  /// that no supported direct dependency was found.
+  /// that no supported direct dependency was found, or that the app was not
+  /// inspected. Flatpak, Snap, and AppImage apps are not inspected.
   static Future<LinuxAppTechnologies?> detectAppTechnologies(
     String desktopFileId,
   ) async {

@@ -790,12 +790,18 @@ struct DiscoveryPluginContext {
   std::shared_ptr<flutter_device_apps_linux::ApplicationDiscoveryService>
       service;
   std::unique_ptr<flutter_device_apps_linux::AsyncDiscoveryRunner> runner;
+  // listApps() only reads GIO entries, so it has its own service and runner
+  // and never waits for a multi-source discoverApps() pass.
+  std::unique_ptr<flutter_device_apps_linux::AsyncDiscoveryRunner> list_runner;
   std::shared_ptr<PendingMethodCalls> pending_calls =
       std::make_shared<PendingMethodCalls>();
 
   ~DiscoveryPluginContext() {
     if (pending_calls != nullptr) {
       pending_calls->teardown();
+    }
+    if (list_runner != nullptr) {
+      list_runner->shutdown();
     }
     if (runner != nullptr) {
       runner->shutdown();
@@ -808,7 +814,7 @@ static void handle_method_call(FlMethodChannel*, FlMethodCall* call,
   const char* method = fl_method_call_get_name(call);
   if (g_str_equal(method, "listApps")) {
     auto* context = static_cast<DiscoveryPluginContext*>(user_data);
-    if (context == nullptr || context->runner == nullptr ||
+    if (context == nullptr || context->list_runner == nullptr ||
         context->pending_calls == nullptr) {
       g_autoptr(FlValue) empty = fl_value_new_list();
       fl_method_call_respond_success(call, empty, nullptr);
@@ -818,7 +824,7 @@ static void handle_method_call(FlMethodChannel*, FlMethodCall* call,
     const uint64_t call_id = context->pending_calls->add(call);
     std::weak_ptr<PendingMethodCalls> weak_calls(context->pending_calls);
 
-    context->runner->discover_async(
+    context->list_runner->discover_async(
         [call_id, weak_calls](
             flutter_device_apps_linux::DiscoveryExecutionOutcome outcome) {
           auto pending_calls = weak_calls.lock();
@@ -1129,6 +1135,13 @@ static std::unique_ptr<DiscoveryPluginContext> create_discovery_context() {
     g_source_unref(source);
   };
 
+  auto list_service = std::make_shared<
+      flutter_device_apps_linux::ApplicationDiscoveryService>();
+  list_service->register_provider(
+      std::make_unique<flutter_device_apps_linux::GioDiscoveryProvider>());
+  context->list_runner =
+      std::make_unique<flutter_device_apps_linux::AsyncDiscoveryRunner>(
+          std::move(list_service), schedule_worker, dispatch_completion);
   context->runner =
       std::make_unique<flutter_device_apps_linux::AsyncDiscoveryRunner>(
           context->service, std::move(schedule_worker),

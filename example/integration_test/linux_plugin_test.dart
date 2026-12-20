@@ -162,6 +162,17 @@ void main() {
     expect(legacyApps.any((app) => app.desktopFileId == _hiddenId), isFalse);
   });
 
+  testWidgets('listApps does not wait for multi-source discovery', (_) async {
+    final completed = <String>[];
+    await Future.wait([
+      FlutterDeviceAppsLinux.discoverApps(
+        includePackages: true,
+      ).then((_) => completed.add('discoverApps')),
+      FlutterDeviceAppsLinux.listApps().then((_) => completed.add('listApps')),
+    ]);
+    expect(completed, ['listApps', 'discoverApps']);
+  });
+
   testWidgets('explorer example loads fixture through discoverApps', (
     tester,
   ) async {
