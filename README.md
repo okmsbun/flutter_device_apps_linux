@@ -144,7 +144,9 @@ final libraries = technologies?.libraries;
 | `libraries` | Qt Core, SDL2, SDL3, WebKitGTK, GStreamer, libVLC, libmpv, OpenGL, Vulkan |
 
 Matches come from direct ELF dependencies. An unavailable desktop entry returns
-`null`. Script launchers and packaged wrappers can yield empty categories.
+`null`. Flatpak, Snap, and AppImage apps are not inspected and return empty
+categories, as can apps started through a script. Use `getInstallSourceInfo()` to
+identify these packages.
 
 ### Find apps that can open a file
 

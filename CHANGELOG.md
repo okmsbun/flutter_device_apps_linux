@@ -1,3 +1,8 @@
+## 1.1.2
+
+- Fixed `listApps()` waiting for a running `discoverApps()` call to finish.
+- Documented that `detectAppTechnologies()` does not inspect Flatpak, Snap, and AppImage apps.
+
 ## 1.1.1
 
 - Redesigned the Linux example app into a Material 3 desktop application explorer powered by `FlutterDeviceAppsLinux.discoverApps()`.
