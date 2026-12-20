@@ -785,6 +785,54 @@ void test_async_serializes_overlapping_requests_and_keeps_platform_responsive() 
          "each request must receive its own discovery pass results");
 }
 
+void test_async_separate_runners_do_not_wait_for_each_other() {
+  Latch slow_started(1);
+  Latch release_slow(1);
+  auto slow_service = std::make_shared<ApplicationDiscoveryService>();
+  slow_service->register_provider(std::make_unique<ControlledDiscoveryProvider>(
+      "flatpak", [&]() {
+        slow_started.count_down();
+        release_slow.wait();
+        return DiscoveryResult();
+      }));
+  auto list_service = std::make_shared<ApplicationDiscoveryService>();
+  list_service->register_provider(std::make_unique<ControlledDiscoveryProvider>(
+      "gio", []() {
+        DiscoveryResult result;
+        result.applications.push_back(
+            make_gio_app("org.example.List.desktop", "List", true, false, false));
+        return result;
+      }));
+
+  TestPlatformLoop loop;
+  WorkerPoolFixture pool;
+  auto dispatch = [&loop](std::function<void()> cb) { loop.post(std::move(cb)); };
+  AsyncDiscoveryRunner slow_runner(slow_service, pool.scheduler(), dispatch);
+  AsyncDiscoveryRunner list_runner(list_service, pool.scheduler(), dispatch);
+
+  std::vector<std::string> completed;
+  slow_runner.discover_resolved_async(
+      [&](flutter_device_apps_linux::ResolvedDiscoveryExecutionOutcome) {
+        completed.push_back("slow");
+      });
+  slow_started.wait();
+
+  // The slow pass stays blocked until the list request completes.
+  list_runner.discover_async([&](DiscoveryExecutionOutcome outcome) {
+    expect(outcome.applications.size() == 1, "the list should contain one app");
+    completed.push_back("list");
+  });
+  loop.run_until(1);
+  expect(completed == std::vector<std::string>{"list"},
+         "the list request must not wait for the slow pass");
+
+  release_slow.count_down();
+  loop.run_until(1);
+  pool.join_all();
+  expect(completed == std::vector<std::string>({"list", "slow"}),
+         "the slow pass should complete after it is released");
+}
+
 void test_async_cancellation_for_queued_and_in_flight_requests() {
   Latch first_started(1);
   Latch release_first(1);
@@ -5283,6 +5331,7 @@ int main() {
   test_async_completion_context_empty_and_provider_failures();
   test_async_worker_exception_produces_execution_error();
   test_async_serializes_overlapping_requests_and_keeps_platform_responsive();
+  test_async_separate_runners_do_not_wait_for_each_other();
   test_async_cancellation_for_queued_and_in_flight_requests();
   test_teardown_while_discovery_pending_is_non_blocking_and_safe();
   test_teardown_with_stopped_platform_loop_releases_pending_calls();

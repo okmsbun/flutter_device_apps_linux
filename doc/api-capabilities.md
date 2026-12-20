@@ -154,6 +154,8 @@ All returned models and collections are immutable:
 
 `detectAppTechnologies()` reads direct ELF dependency metadata from an
 accessible executable. The executable is inspected without launching it.
-Relevant dependencies can appear in more than one category. Apps launched
-through a script or packaged wrapper can produce empty categories.
+Relevant dependencies can appear in more than one category. Apps identified as
+Flatpak, Snap, or AppImage by their desktop entry are not inspected and return
+empty categories. Apps launched through a script can also produce empty
+categories.
 [ELF shared object dependencies](https://gabi.xinuos.com/elf/09-dynamic.html#shared-object-dependencies)
